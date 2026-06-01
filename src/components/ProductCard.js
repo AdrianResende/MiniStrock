@@ -1,5 +1,6 @@
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radii, shadows } from '../theme';
+import { translateCategory } from '../utils/productTranslations';
 
 export default function ProductCard({ product, onPress }) {
   return (
@@ -17,7 +18,7 @@ export default function ProductCard({ product, onPress }) {
         </Text>
 
         <Text style={styles.category} numberOfLines={1}>
-          {product.category}
+          {translateCategory(product.category)}
         </Text>
 
         <View style={styles.footer}>

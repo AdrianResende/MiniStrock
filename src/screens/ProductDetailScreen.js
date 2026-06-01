@@ -13,6 +13,7 @@ import EmptyState from '../components/EmptyState';
 import Loading from '../components/Loading';
 import { useProducts } from '../contexts/ProductsContext';
 import { colors, fonts, radii, shadows } from '../theme';
+import { translateCategory } from '../utils/productTranslations';
 
 export default function ProductDetailScreen({ route, navigation }) {
   const { productId } = route.params;
@@ -82,7 +83,7 @@ export default function ProductDetailScreen({ route, navigation }) {
         <View style={styles.infoGrid}>
           <Info label="Preço" value={`R$ ${Number(product.price || 0).toFixed(2)}`} />
           <Info label="Estoque" value={String(product.stock ?? 0)} />
-          <Info label="Categoria" value={product.category || '-'} />
+          <Info label="Categoria" value={translateCategory(product.category) || '-'} />
         </View>
 
         <Pressable
