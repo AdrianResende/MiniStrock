@@ -6,12 +6,20 @@ import {
   listCategories,
   listProducts,
   listProductsByCategory,
-  searchProducts,
   updateProduct,
 } from '../services/products';
 
 const ProductsContext = createContext(null);
 const PAGE_SIZE = 10;
+const QUERY_FETCH_LIMIT = 100;
+
+function normalizeId(id) {
+  return String(id);
+}
+
+function isSameId(left, right) {
+  return normalizeId(left) === normalizeId(right);
+}
 
 function buildCreatedProduct(baseProduct) {
   return {
@@ -34,6 +42,39 @@ function matchesFilters(product, query, category) {
   return queryOk && categoryOk;
 }
 
+async function fetchAllForQuery({ nextCategory }) {
+  let accumulated = [];
+  let currentSkip = 0;
+  let expectedTotal = 0;
+
+  while (true) {
+    const response = nextCategory !== 'all'
+      ? await listProductsByCategory({
+          slug: nextCategory,
+          limit: QUERY_FETCH_LIMIT,
+          skip: currentSkip,
+        })
+      : await listProducts({
+          limit: QUERY_FETCH_LIMIT,
+          skip: currentSkip,
+        });
+
+    const products = response.products || [];
+    accumulated = [...accumulated, ...products];
+    expectedTotal = response.total || accumulated.length;
+    currentSkip += QUERY_FETCH_LIMIT;
+
+    if (!products.length || accumulated.length >= expectedTotal) {
+      break;
+    }
+  }
+
+  return {
+    products: accumulated,
+    total: accumulated.length,
+  };
+}
+
 export function ProductsProvider({ children }) {
   const [items, setItems] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -50,11 +91,11 @@ export function ProductsProvider({ children }) {
   const [localDeletedIds, setLocalDeletedIds] = useState([]);
 
   function applyLocalChanges(remoteItems, filterQuery = query, filterCategory = category) {
-    const deletedSet = new Set(localDeletedIds);
+    const deletedSet = new Set(localDeletedIds.map(normalizeId));
 
     const mergedRemote = remoteItems
-      .filter((product) => !deletedSet.has(product.id))
-      .map((product) => localUpdatedById[product.id] || product)
+      .filter((product) => !deletedSet.has(normalizeId(product.id)))
+      .map((product) => localUpdatedById[normalizeId(product.id)] || product)
       .filter((product) => matchesFilters(product, filterQuery, filterCategory));
 
     const localOnly = localCreated.filter((product) =>
@@ -85,10 +126,8 @@ export function ProductsProvider({ children }) {
       let response;
 
       if (nextQuery.trim()) {
-        response = await searchProducts({
-          query: nextQuery.trim(),
-          limit: PAGE_SIZE,
-          skip: newSkip,
+        response = await fetchAllForQuery({
+          nextCategory,
         });
       } else if (nextCategory !== 'all') {
         response = await listProductsByCategory({
@@ -153,18 +192,20 @@ export function ProductsProvider({ children }) {
   }
 
   async function getById(id) {
-    if (localDeletedIds.includes(id)) {
+    if (localDeletedIds.some((localId) => isSameId(localId, id))) {
       throw new Error('Produto removido localmente.');
     }
 
-    const localItem = localCreated.find((product) => product.id === id);
+    const localItem = localCreated.find((product) => isSameId(product.id, id));
 
     if (localItem) {
       return localItem;
     }
 
-    if (localUpdatedById[id]) {
-      return localUpdatedById[id];
+    const key = normalizeId(id);
+
+    if (localUpdatedById[key]) {
+      return localUpdatedById[key];
     }
 
     return getProductById(id);
@@ -185,30 +226,39 @@ export function ProductsProvider({ children }) {
 
   async function update(id, data) {
     const response = await updateProduct(id, data);
+    const key = normalizeId(id);
     const updatedProduct = {
       ...response,
       ...data,
       id,
     };
 
-    setLocalCreated((prev) => prev.map((product) => (product.id === id ? { ...product, ...updatedProduct } : product)));
-    setLocalUpdatedById((prev) => ({ ...prev, [id]: updatedProduct }));
-    setItems((prev) => prev.map((product) => (product.id === id ? { ...product, ...updatedProduct } : product)));
+    setLocalCreated((prev) =>
+      prev.map((product) => (isSameId(product.id, id) ? { ...product, ...updatedProduct } : product))
+    );
+    setLocalUpdatedById((prev) => ({ ...prev, [key]: updatedProduct }));
+    setItems((prev) =>
+      prev.map((product) => (isSameId(product.id, id) ? { ...product, ...updatedProduct } : product))
+    );
 
     return updatedProduct;
   }
 
   async function remove(id) {
-    await deleteProduct(id);
+    const isLocalOnly = localCreated.some((product) => isSameId(product.id, id));
 
-    setLocalDeletedIds((prev) => [...prev, id]);
-    setLocalCreated((prev) => prev.filter((product) => product.id !== id));
+    if (!isLocalOnly) {
+      await deleteProduct(id);
+    }
+
+    setLocalDeletedIds((prev) => [...prev, normalizeId(id)]);
+    setLocalCreated((prev) => prev.filter((product) => !isSameId(product.id, id)));
     setLocalUpdatedById((prev) => {
       const clone = { ...prev };
-      delete clone[id];
+      delete clone[normalizeId(id)];
       return clone;
     });
-    setItems((prev) => prev.filter((product) => product.id !== id));
+    setItems((prev) => prev.filter((product) => !isSameId(product.id, id)));
   }
 
   const value = useMemo(

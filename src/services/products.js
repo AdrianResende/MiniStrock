@@ -1,11 +1,31 @@
 import { api } from './api';
+import { translateProductText } from '../utils/productTranslations';
+
+function mapProductToPtBr(product) {
+  if (!product) {
+    return product;
+  }
+
+  return {
+    ...product,
+    title: translateProductText(product.title),
+    description: translateProductText(product.description),
+  };
+}
+
+function mapProductListResponseToPtBr(data) {
+  return {
+    ...data,
+    products: (data.products || []).map(mapProductToPtBr),
+  };
+}
 
 export async function listProducts({ limit, skip }) {
   const { data } = await api.get('/products', {
     params: { limit, skip },
   });
 
-  return data;
+  return mapProductListResponseToPtBr(data);
 }
 
 export async function searchProducts({ query, limit, skip }) {
@@ -13,7 +33,7 @@ export async function searchProducts({ query, limit, skip }) {
     params: { q: query, limit, skip },
   });
 
-  return data;
+  return mapProductListResponseToPtBr(data);
 }
 
 export async function listCategories() {
@@ -26,22 +46,22 @@ export async function listProductsByCategory({ slug, limit, skip }) {
     params: { limit, skip },
   });
 
-  return data;
+  return mapProductListResponseToPtBr(data);
 }
 
 export async function getProductById(id) {
   const { data } = await api.get(`/products/${id}`);
-  return data;
+  return mapProductToPtBr(data);
 }
 
 export async function createProduct(payload) {
   const { data } = await api.post('/products/add', payload);
-  return data;
+  return mapProductToPtBr(data);
 }
 
 export async function updateProduct(id, payload) {
   const { data } = await api.put(`/products/${id}`, payload);
-  return data;
+  return mapProductToPtBr(data);
 }
 
 export async function deleteProduct(id) {
