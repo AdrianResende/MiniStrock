@@ -16,6 +16,7 @@ import { useProducts } from '../contexts/ProductsContext';
 import EmptyState from '../components/EmptyState';
 import ProductCard from '../components/ProductCard';
 import { colors, fonts, radii, shadows } from '../theme';
+import { translateCategory } from '../utils/productTranslations';
 
 export default function ProductListScreen({ navigation }) {
   const { logout } = useAuth();
@@ -108,7 +109,7 @@ export default function ProductListScreen({ navigation }) {
         >
           {categoryList.map((item) => {
             const selected = item === category;
-            const label = item === 'all' ? 'Todas' : item;
+            const label = item === 'all' ? 'Todas' : translateCategory(item);
 
             return (
               <Pressable

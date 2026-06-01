@@ -23,6 +23,49 @@ const defaultForm = {
   stock: '',
 };
 
+function parseFlexiblePrice(value) {
+  let normalized = value.trim().replace(/\s+/g, '');
+
+  if (!normalized) {
+    return Number.NaN;
+  }
+
+  const hasComma = normalized.includes(',');
+  const hasDot = normalized.includes('.');
+
+  if (hasComma && hasDot) {
+    const commaIndex = normalized.lastIndexOf(',');
+    const dotIndex = normalized.lastIndexOf('.');
+    const commaIsDecimal = commaIndex > dotIndex;
+
+    if (commaIsDecimal) {
+      normalized = normalized.replace(/\./g, '');
+      normalized = normalized.replace(',', '.');
+    } else {
+      normalized = normalized.replace(/,/g, '');
+    }
+  } else if (hasComma) {
+    const parts = normalized.split(',');
+    const decimalPart = parts[parts.length - 1];
+
+    if (decimalPart.length === 3 && parts.length > 1) {
+      normalized = parts.join('');
+    } else {
+      normalized = normalized.replace(/,/g, '.');
+    }
+  } else if (hasDot) {
+    const parts = normalized.split('.');
+    const decimalPart = parts[parts.length - 1];
+
+    if (decimalPart.length === 3 && parts.length > 1) {
+      normalized = parts.join('');
+    }
+  }
+
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
+}
+
 export default function ProductFormScreen({ route, navigation }) {
   const productId = route.params?.productId;
   const isEditMode = Boolean(productId);
@@ -86,10 +129,12 @@ export default function ProductFormScreen({ route, navigation }) {
       return;
     }
 
+    const parsedPrice = parseFlexiblePrice(form.price);
+
     const payload = {
       title: form.title.trim(),
       description: form.description.trim(),
-      price: Number(form.price),
+      price: parsedPrice,
       category: form.category.trim(),
       stock: Number(form.stock),
     };
